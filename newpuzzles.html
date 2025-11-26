@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rhombus Puzzle</title>
+
+    <!-- For screenshot：用于整体画面截图的库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        /* === 页面整体布局：让内容居中，背景灰色 === */
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f0f0f0;
+            overflow: hidden;
+            position: relative;
+            font-family: Arial, sans-serif;
+        }
+
+        /* === 灰色背景上的斜线网格（装饰） === */
+        #gridCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Canvas for extended black lines：用于鼠标悬停画出的黑色直线墙体 */
+        #lineCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 7;
+        }
+
+        /* === 单个菱形拼图（150×150） === */
+        .rhombus {
+            width: 150px;
+            height: 150px;
+            background-color: #ffffff;
+            position: absolute;
+            transform: rotate(45deg);
+            transform-origin: center;
+            animation: puzzleEffect 0.6s forwards;
+            background-size: cover;
+            box-shadow: 5px 5px 5px rgb(70, 70, 70);
+            z-index: 4;
+        }
+
+        /* 菱形出现时的小放大动画 */
+        @keyframes puzzleEffect {
+            from {
+                opacity: 0;
+                transform: scale(0) rotate(45deg);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) rotate(45deg);
+            }
+        }
+
+        /* === 初始中心菱形所在的容器（中间那块） === */
+        #canvasContainer {
+            position: absolute;
+            top: calc(50% - 75px);
+            left: calc(50% - 75px);
+            width: 150px;
+            height: 150px;
+            transform: rotate(45deg);
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        /* === 外框四根粗灰边（table1~4）构成画布外边框 === */
+        .table1{
+            position: absolute;
+            background-color: #282828;
+            bottom: 90vh;              /* 保证 top = 0 */
+            width: 100vw;
+            height: 10vh;              /* 顶部灰条高度 */
+            box-shadow: 0 3px 6px rgba(0,0,0,0.6);
+            border-bottom: 1px solid rgba(0,0,0,0.7);
+            z-index: 100;
+        }
+        .table2{
+            position: absolute;
+            background-color: #282828;
+            top: 0;
+            left: 0;
+            width: 8vw;
+            height: 100vh;
+            z-index: 100;
+        }
+        .table3{
+            position: absolute;
+            background-color: #282828;
+            bottom: 0;
+            right: 0;
+            width: 8vw;
+            height: 100vh;
+            z-index: 100;
+        }
+        .table4{
+            position: absolute;
+            background-color: #282828;
+            bottom: 0;
+            right: 0;
+            width: 100vw;
+            height: 10vh;             /* 底部灰条高度 */
+            box-shadow: 0 -3px 6px rgba(0,0,0,0.6);
+            border-top: 1px solid rgba(0,0,0,0.7);
+            z-index: 90;
+        }
+
+        /* === 新增：外框上的随机白线正菱形装饰 === */
+        .borderDiamond {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.8);  /* 白线菱形 */
+            transform: translate(-50%, -50%) rotate(45deg);
+            box-sizing: border-box;
+            opacity: 0.9;
+            pointer-events: none;
+        }
+
+        /* 内层画布边框，更明显 + 双层装饰线 */
+        #playFrame {
+            position: absolute;
+            top: calc(10vh + 6px);
+            bottom: calc(10vh + 6px);
+            left: calc(8vw + 6px);
+            right: calc(8vw + 6px);
+
+            /* 主体边框 */
+            border: 2px solid rgba(0,0,0,0.7);
+
+            /* 内侧一圈高光 + 外侧一圈暗色装饰线 */
+            box-shadow:
+                0 0 0 1px rgba(255,255,255,0.25) inset,   /* 里侧亮线 */
+                0 0 0 6px rgba(0,0,0,0.45);               /* 外面再包一圈 */
+
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        /* 顶部标题区域：PUZZLE GAME 文字 */
+        .text{
+            position: absolute;
+            top: 2vh;
+            width: 100%;
+            text-align: center;
+            z-index: 101;
+            pointer-events: none;
+        }
+        .text p {
+            display: inline-block;
+            margin: 0;
+            padding: 8px 26px;              /* 比原来多一点 */
+            border-radius: 999px;
+            background: rgba(0,0,0,0.65);
+            color: #ffffff;
+            font-size: 22px;                 /* 原 13px -> 14px */
+            font-weight: 600;
+            letter-spacing: 0.32em;
+            text-transform: uppercase;
+            text-align: center;
+            pointer-events: auto;
+        }
+
+        /* 随机色块（房间块） */
+        .colorBlock {
+            position: absolute;
+            z-index: 10;
+        }
+
+        /* 画布中间的灰色提示文字 */
+        .backgroundText {
+            position: absolute;
+            color: rgb(152, 152, 152);
+            font-size: 1rem;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            width: 100%;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        /* 四行提示文字的垂直位置 */
+        #text1 { top: 22vh; }
+        #text3 { top: 27vh; }
+        #text2 { bottom: 22vh; }
+        #text4 { bottom: 17vh; }
+
+        /* === 鼠标菱形拖尾容器 === */
+        #trail-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* 鼠标拖尾+当前指示菱形 */
+        .trail, #current, #last-trail {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 1.2px solid black;
+            transform: rotate(45deg);
+            pointer-events: none;
+            border-radius: 0;
+            transform-origin: center;
+        }
+
+        #current {
+            border-color: black;
+        }
+
+        #last-trail {
+            border-color: black;
+        }
+
+        /* Finish 按钮稍微大一点 */
+        #finishButton {
+            position: fixed;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 14px 38px;            /* 稍微放大 */
+            border: none;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #ffffff, #808080);
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            z-index: 120;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+        }
+        #finishButton:hover {
+            background: linear-gradient(135deg, #505050, #161616);
+            transform: translateX(-50%) translateY(-1px);
+        }
+        #finishButton:active {
+            transform: translateX(-50%) translateY(1px);
+            box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+        }
+
+        /* HOW TO PLAY 按钮：更明显，放在 PUZZLE GAME 正下方（仍在上方灰条里） */
+        #rulesButton {
+            position: fixed;
+            top: 7vh;                     /* 标题下方一点，依然在 top 10vh 灰条内部 */
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 6px 18px;
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.7);
+            background: rgba(255,255,255,0.9);
+            backdrop-filter: blur(6px);
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            cursor: pointer;
+            z-index: 125;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: #222;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+        }
+        #rulesButton::before {
+            content: "?";
+            font-size: 11px;
+            font-weight: 700;
+        }
+        #rulesButton:hover {
+            background: #ffffff;
+            box-shadow: 0 5px 16px rgba(0,0,0,0.4);
+        }
+
+        /* 完成后的遮罩提示层 */
+        #completionOverlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 150;
+            transition: opacity 0.4s ease;
+        }
+
+        #completionOverlay.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .completion-content {
+            background: rgba(255,255,255,0.9);
+            padding: 30px 40px;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+            animation: popIn 0.5s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .completion-title {
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            letter-spacing: 0.15em;
+        }
+
+        .completion-subtitle {
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .completion-note {
+            font-size: 12px;
+            color: #555;
+        }
+
+        /* 完成后的圆环闪光效果 */
+        .sparkle {
+            position: absolute;
+            border-radius: 50%;
+            border: 1px solid #333;
+            opacity: 0;
+            animation: sparkleAnim 1.8s ease-out infinite;
+        }
+
+        .sparkle.s1 { width: 80px; height: 80px; top: -20px; left: -20px; }
+        .sparkle.s2 { width: 60px; height: 60px; bottom: -15px; right: -15px; animation-delay: 0.3s; }
+        .sparkle.s3 { width: 40px; height: 40px; top: 10px; right: -10px; animation-delay: 0.6s; }
+
+        @keyframes popIn {
+            from { transform: scale(0.7); opacity: 0; }
+            to   { transform: scale(1);   opacity: 1; }
+        }
+
+        @keyframes sparkleAnim {
+            0% { transform: scale(0.4); opacity: 0; }
+            30% { opacity: 1; }
+            100% { transform: scale(1.4); opacity: 0; }
+        }
+
+        /* HOW TO PLAY 面板：居中弹窗 */
+        #rulesPanel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -52%);
+            width: min(420px, 82vw);
+            max-height: 70vh;
+            background-color: #27272f;
+            color: #ffffff;
+            padding: 20px 22px;
+            box-sizing: border-box;
+            z-index: 130;
+            border-radius: 16px;
+            box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        #rulesPanel.show {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate(-50%, -50%);
+        }
+
+        #rulesPanel h2 {
+            margin: 0 0 4px 0;
+            font-size: 14px;
+            letter-spacing: 0.20em;
+            text-transform: uppercase;
+        }
+
+        .ruleSectionTitle {
+            margin-top: 10px;
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #c8c8ff;
+        }
+
+        .ruleRow {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 4px;
+            font-size: 11px;
+            line-height: 1.4;
+        }
+
+        .icon { flex-shrink: 0; }
+
+        .icon-rhombus {
+            width: 14px;
+            height: 14px;
+            border: 2px solid #ffffff;
+            transform: rotate(45deg);
+        }
+
+        .icon-patch {
+            width: 12px;
+            height: 12px;
+            background: linear-gradient(135deg, #EEC34C, #D41031);
+            box-shadow: 0 0 4px rgba(0,0,0,0.4);
+        }
+
+        .icon-line {
+            width: 16px;
+            height: 2px;
+            background-color: #ffffff;
+        }
+
+        #rulesPanel p {
+            margin: 2px 0;
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+
+                    .back-button {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 30px;
+            height: 30px;
+            background-color: rgb(255, 255, 255);
+            transform: rotate(45deg); /* 菱形效果 */
+            cursor: pointer;
+            z-index: 9999;
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+    </style>
+</head>
+<body>
+    <div class="back-button" onclick="window.open('Mainpage.html')"></div>
+    <!-- Background grid：背景对角线网格 -->
+    <canvas id="gridCanvas"></canvas>
+
+    <!-- Canvas for extended black lines：鼠标悬停画出的黑色直线墙 -->
+    <canvas id="lineCanvas"></canvas>
+
+    <!-- Initial center rhombus：中心初始菱形拼图 -->
+    <div id="canvasContainer">
+        <canvas id="backgroundCanvas" width="150" height="150"></canvas>
+    </div>
+
+    <!-- 外框四条灰色边框区域（table1~4） -->
+    <div class="table1"></div>
+    <div class="table2"></div>
+    <div class="table3"></div>
+    <div class="table4"></div>
+
+    <!-- 内层画布边框（纯 UI） -->
+    <div id="playFrame"></div>
+
+    <!-- 顶部标题 -->
+    <div class="text">
+        <p>PUZZLE GAME</p>
+    </div>
+
+    <!-- 这四行要在截图中隐藏 -->
+    <div id="text1" class="backgroundText">Double click to place puzzles</div>
+    <div id="text3" class="backgroundText">Click to place color patches</div>
+    <div id="text2" class="backgroundText">Right click to delete</div>
+    <div id="text4" class="backgroundText">Remember to take a screenshot</div>
+
+    <!-- HOW TO PLAY 面板：居中弹窗 -->
+    <aside id="rulesPanel">
+        <h2>HOW TO PLAY</h2>
+
+        <div class="ruleSectionTitle">ELEMENTS</div>
+        <div class="ruleRow">
+            <span class="icon icon-rhombus"></span>
+            <span>Diamond puzzles are the base of your floor plan.</span>
+        </div>
+        <div class="ruleRow">
+            <span class="icon icon-patch"></span>
+            <span>Color patches are rooms and functional areas.</span>
+        </div>
+        <div class="ruleRow">
+            <span class="icon icon-line"></span>
+            <span>Black straight lines are walls.</span>
+        </div>
+
+        <div class="ruleSectionTitle">ACTIONS</div>
+        <div class="ruleRow">
+            <span class="icon icon-rhombus"></span>
+            <span><b>Double click</b> inside the canvas to place a puzzle.</span>
+        </div>
+        <div class="ruleRow">
+            <span class="icon icon-patch"></span>
+            <span><b>Click</b> inside the canvas to place a color patch.</span>
+        </div>
+        <div class="ruleRow">
+            <span class="icon icon-line"></span>
+            <span>Hover in the blank area to create and extend a line.</span>
+        </div>
+
+    </aside>
+
+    <!-- 鼠标拖尾 -->
+    <div id="trail-container">
+        <div id="current"></div>
+        <div id="last-trail"></div>
+    </div>
+
+    <!-- 悬浮 HOW TO PLAY 按钮（标题正下方） -->
+    <button id="rulesButton">HOW TO PLAY</button>
+
+    <!-- Finish button -->
+    <button id="finishButton">FINISH</button>
+
+    <!-- Completion overlay：完成时的遮罩提示 -->
+    <div id="completionOverlay">
+        <div class="completion-content">
+            <div class="sparkle s1"></div>
+            <div class="sparkle s2"></div>
+            <div class="sparkle s3"></div>
+            <div class="completion-title">CREATION COMPLETE</div>
+            <div class="completion-subtitle">Your abstract floor plan has been saved.</div>
+            <div class="completion-note">A new blank canvas will appear in a few seconds.</div>
+        </div>
+    </div>
+
+    <script>
+        /* === 全局变量：已有菱形、网格参数、可用区域 === */
+        const existingRhombuses = [];
+        const LINE_LENGTH = 225;
+
+        let gameRect = null;
+
+        /* === 计算可交互的游戏区域（四条灰条中间的内框） === */
+        function updateGameRect() {
+            const topBar = document.querySelector('.table1');
+            const leftBar = document.querySelector('.table2');
+            const rightBar = document.querySelector('.table3');
+            const bottomBar = document.querySelector('.table4');
+
+            const topRect = topBar.getBoundingClientRect();
+            const leftRect = leftBar.getBoundingClientRect();
+            const rightRect = rightBar.getBoundingClientRect();
+            const bottomRect = bottomBar.getBoundingClientRect();
+
+            const left = leftRect.right;
+            const right = rightRect.left;
+            const top = topRect.bottom;
+            const bottom = bottomRect.top;
+
+            gameRect = { left, right, top, bottom };
+        }
+
+        /* 判断某点是否在游戏区域内（用于限制点击/悬停） */
+        function isInsideGameArea(x, y) {
+            if (!gameRect) return false;
+            return (x >= gameRect.left && x <= gameRect.right &&
+                    y >= gameRect.top  && y <= gameRect.bottom);
+        }
+
+        /* 绘制单条水平线（在菱形局部坐标系内） */
+        function drawHorizontalLine(ctx, y) {
+            ctx.beginPath();
+            ctx.moveTo(-LINE_LENGTH / 2, y);
+            ctx.lineTo(LINE_LENGTH / 2, y);
+            ctx.stroke();
+        }
+
+        /* 绘制单条竖直线（在菱形局部坐标系内） */
+        function drawVerticalLine(ctx, x) {
+            ctx.beginPath();
+            ctx.moveTo(x, -LINE_LENGTH / 2);
+            ctx.lineTo(x, LINE_LENGTH / 2);
+            ctx.stroke();
+        }
+
+        /* 在已有线集合中找一个不太靠近已有线的位置（避免重叠） */
+        function randomValueNotTooCloseTo(existingSet, min, max, minDist = 10) {
+            const maxTries = 50;
+            for (let i = 0; i < maxTries; i++) {
+                const v = Math.random() * (max - min) + min;
+                let ok = true;
+                existingSet.forEach(ev => {
+                    if (Math.abs(ev - v) < minDist) ok = false;
+                });
+                if (ok) return v;
+            }
+            return Math.random() * (max - min) + min;
+        }
+
+        /* === 绘制背景菱形格网（整个屏幕上的浅灰斜线） === */
+        function drawGrid(canvas) {
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#d0d0d0';
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([15, 10]);
+
+            const diagonal = 150 * Math.sqrt(2);
+            const width = canvas.width;
+            const height = canvas.height;
+
+            ctx.beginPath();
+
+            for (let x = -width; x < width + height; x += diagonal) {
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x + height, height);
+            }
+
+            for (let x = -width; x < width + height; x += diagonal) {
+                ctx.moveTo(x, height);
+                ctx.lineTo(x + height, 0);
+            }
+
+            ctx.stroke();
+        }
+
+        /* === 根据邻居菱形，获取当前格子上下左右边缘的线模式，用于连贯拼接 === */
+        function getEdgePatterns(gx, gy) {
+            const edgePatterns = { top: [], bottom: [], left: [], right: [] };
+
+            for (const r of existingRhombuses) {
+                if (r.gx === gx && r.gy === gy - 1) {
+                    edgePatterns.top.push(...(r.edges.bottom || []));
+                }
+                if (r.gx === gx && r.gy === gy + 1) {
+                    edgePatterns.bottom.push(...(r.edges.top || []));
+                }
+                if (r.gx === gx - 1 && r.gy === gy) {
+                    edgePatterns.left.push(...(r.edges.right || []));
+                }
+                if (r.gx === gx + 1 && r.gy === gy) {
+                    edgePatterns.right.push(...(r.edges.left || []));
+                }
+            }
+            return edgePatterns;
+        }
+
+        /* === 绘制单个菱形内部的黑色线条图案 ===
+           - isFirst: 是否为中心第一个菱形（完全随机）
+           - edgePatterns: 来自邻居的连贯边缘线信息
+        */
+        function drawRandomLinesPattern(ctx, edgePatterns = {}, isFirst = false) {
+            ctx.clearRect(0, 0, 150, 150);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 150, 150);
+
+            ctx.strokeStyle = '#000000';
+
+            ctx.save();
+            ctx.translate(75, 75);
+            ctx.rotate(Math.PI / 4);
+
+            const edges = { top: [], bottom: [], left: [], right: [] };
+
+            if (isFirst) {
+                // 第一个菱形：完全随机画若干条水平 / 垂直线
+                for (let i = 0; i < 5; i++) {
+                    ctx.lineWidth = Math.random() * 2 + 1;
+                    if (Math.random() > 0.5) {
+                        const y = Math.random() * LINE_LENGTH - LINE_LENGTH / 2;
+                        drawHorizontalLine(ctx, y);
+                        edges.top.push(y);
+                        edges.bottom.push(y);
+                    } else {
+                        const x = Math.random() * LINE_LENGTH - LINE_LENGTH / 2;
+                        drawVerticalLine(ctx, x);
+                        edges.left.push(x);
+                        edges.right.push(x);
+                    }
+                }
+                ctx.restore();
+                return edges;
+            }
+
+            // 不是第一个：先把邻居边缘的线延续进来
+            const topArr = edgePatterns.top || [];
+            const bottomArr = edgePatterns.bottom || [];
+            const leftArr = edgePatterns.left || [];
+            const rightArr = edgePatterns.right || [];
+
+            const horizontalYs = new Set([...topArr, ...bottomArr]);
+            const verticalXs = new Set([...leftArr, ...rightArr]);
+
+            ctx.lineWidth = 1.5;
+
+            horizontalYs.forEach(y => {
+                drawHorizontalLine(ctx, y);
+                edges.top.push(y);
+                edges.bottom.push(y);
+            });
+
+            verticalXs.forEach(x => {
+                drawVerticalLine(ctx, x);
+                edges.left.push(x);
+                edges.right.push(x);
+            });
+
+            // 保证每个菱形至少有 MIN_LINES 条线，不够就随机补
+            const MIN_LINES = 5;
+            const currentLines = horizontalYs.size + verticalXs.size;
+            let needMore = Math.max(0, MIN_LINES - currentLines);
+
+            while (needMore > 0) {
+                ctx.lineWidth = Math.random() * 2 + 1;
+                if (Math.random() > 0.5) {
+                    const y = randomValueNotTooCloseTo(
+                        horizontalYs, -LINE_LENGTH / 2, LINE_LENGTH / 2
+                    );
+                    horizontalYs.add(y);
+                    drawHorizontalLine(ctx, y);
+                    edges.top.push(y);
+                    edges.bottom.push(y);
+                } else {
+                    const x = randomValueNotTooCloseTo(
+                        verticalXs, -LINE_LENGTH / 2, LINE_LENGTH / 2
+                    );
+                    verticalXs.add(x);
+                    drawVerticalLine(ctx, x);
+                    edges.left.push(x);
+                    edges.right.push(x);
+                }
+                needMore--;
+            }
+
+            ctx.restore();
+            return edges;
+        }
+
+        /* === 在点击位置生成一个随机颜色的矩形 / 正方形色块 === */
+        function generateRandomColorBlock(event) {
+            const colors = ['#EEC34C', '#3F4583', '#D41031'];
+            const block = document.createElement('div');
+            block.className = 'colorBlock';
+            block.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+
+            const randomSize = Math.floor(Math.random() * 51) + 70;
+            const isSquare = Math.random() > 0.5;
+
+            if (isSquare) {
+                block.style.width = `${randomSize}px`;
+                block.style.height = `${randomSize}px`;
+            } else {
+                const randomHeight = Math.floor(Math.random() * 101) + 100;
+                block.style.width = `${randomSize}px`;
+                block.style.height = `${randomHeight}px`;
+            }
+
+            const mouseX = event.clientX;
+            const mouseY = event.clientY;
+            block.style.left = `${mouseX - parseInt(block.style.width) / 2}px`;
+            block.style.top = `${mouseY - parseInt(block.style.height) / 2}px`;
+            block.style.position = 'absolute';
+
+            document.body.appendChild(block);
+
+            // 右键删除色块
+            block.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+                block.remove();
+            });
+        }
+
+        // 冻结 rhombus 的动画状态，避免 html2canvas 丢失
+        function freezeRhombusStyles() {
+            const rhombuses = document.querySelectorAll('.rhombus');
+            rhombuses.forEach(r => {
+                const cs = window.getComputedStyle(r);
+                r.style.transform = cs.transform !== 'none' ? cs.transform : 'rotate(45deg)';
+                r.style.opacity = cs.opacity;
+                r.style.animation = 'none';
+            });
+        }
+
+        // 截图时隐藏 / 恢复灰色提示文字
+        function hideBackgroundTexts() {
+            document.querySelectorAll('.backgroundText').forEach(el => {
+                el.dataset._prevVisibility = el.style.visibility || '';
+                el.style.visibility = 'hidden';
+            });
+        }
+
+        function showBackgroundTexts() {
+            document.querySelectorAll('.backgroundText').forEach(el => {
+                const prev = el.dataset._prevVisibility;
+                if (prev !== undefined) {
+                    el.style.visibility = prev;
+                    delete el.dataset._prevVisibility;
+                } else {
+                    el.style.visibility = '';
+                }
+            });
+        }
+
+        /* === 新增：在四条外框上生成随机白线正菱形装饰 === */
+        function decorateFrameBars() {
+            const bars = [
+                document.querySelector('.table1'),
+                document.querySelector('.table2'),
+                document.querySelector('.table3'),
+                document.querySelector('.table4')
+            ];
+
+            bars.forEach((bar, index) => {
+                if (!bar) return;
+
+                // 先清除之前生成的菱形，避免重复叠加
+                bar.querySelectorAll('.borderDiamond').forEach(d => d.remove());
+
+                const rect = bar.getBoundingClientRect();
+                const area = rect.width * rect.height;
+
+                // 简单按面积估算菱形数量（不需要太多）
+                const baseCount = Math.max(10, Math.round(area / 50000));
+                const count = Math.min(baseCount, 50);
+
+                for (let i = 0; i < count; i++) {
+                    const d = document.createElement('div');
+                    d.className = 'borderDiamond';
+
+                    // 随机大小 10~100px
+                    const size = 10 + Math.random() * 90;
+                    d.style.width = `${size}px`;
+                    d.style.height = `${size}px`;
+
+                    // 在对应边框内随机位置
+                    let leftPercent = Math.random() * 100;
+                    let topPercent = Math.random() * 100;
+
+                    // 可以稍微约束一下，避免太靠边
+                    leftPercent = 8 + leftPercent * 0.84;
+                    topPercent = 8 + topPercent * 0.84;
+
+                    d.style.left = `${leftPercent}%`;
+                    d.style.top = `${topPercent}%`;
+
+                    // 轻微随机透明度
+                    d.style.opacity = (0.4 + Math.random() * 0.4).toFixed(2);
+
+                    bar.appendChild(d);
+                }
+            });
+        }
+
+        /* === 页面加载主逻辑 === */
+        document.addEventListener('DOMContentLoaded', () => {
+            // 获取主要节点
+            const gridCanvas = document.getElementById('gridCanvas');
+            const lineCanvas = document.getElementById('lineCanvas');
+            const lineCtx = lineCanvas.getContext('2d');
+            const backgroundCanvas = document.getElementById('backgroundCanvas');
+            const backgroundCtx = backgroundCanvas.getContext('2d');
+            const finishButton = document.getElementById('finishButton');
+            const rulesPanel = document.getElementById('rulesPanel');
+            const rulesButton = document.getElementById('rulesButton');
+            const completionOverlay = document.getElementById('completionOverlay');
+
+            /* === 窗口尺寸变化时：重绘网格 + 更新 gameRect + 重新布置边框装饰菱形 === */
+            function resizeCanvases() {
+                gridCanvas.width = window.innerWidth;
+                gridCanvas.height = window.innerHeight;
+                lineCanvas.width = window.innerWidth;
+                lineCanvas.height = window.innerHeight;
+                drawGrid(gridCanvas);
+                updateGameRect();
+                decorateFrameBars();     // 新增：每次 resize 时重新布置白线菱形
+            }
+            resizeCanvases();
+            window.addEventListener('resize', resizeCanvases);
+
+            // 计算中心点坐标
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+
+            // 绘制初始中心菱形，并记录它的边缘线模式
+            const initialEdges = drawRandomLinesPattern(backgroundCtx, {}, true);
+            existingRhombuses.push({
+                x: centerX - 75,
+                y: centerY - 75,
+                gx: 0,
+                gy: 0,
+                edges: initialEdges
+            });
+
+            let clickTimeout = null;
+
+            /* === HOW TO PLAY 悬浮/点击显示逻辑 === */
+            let rulesHoverTimer = null;
+            function showRulesPanel() {
+                if (rulesHoverTimer) {
+                    clearTimeout(rulesHoverTimer);
+                    rulesHoverTimer = null;
+                }
+                rulesPanel.classList.add('show');
+            }
+            function scheduleHideRulesPanel() {
+                if (rulesHoverTimer) clearTimeout(rulesHoverTimer);
+                rulesHoverTimer = setTimeout(() => {
+                    rulesPanel.classList.remove('show');
+                }, 250);
+            }
+
+            rulesButton.addEventListener('mouseenter', showRulesPanel);
+            rulesButton.addEventListener('mouseleave', scheduleHideRulesPanel);
+            rulesPanel.addEventListener('mouseenter', () => {
+                if (rulesHoverTimer) {
+                    clearTimeout(rulesHoverTimer);
+                    rulesHoverTimer = null;
+                }
+            });
+            rulesPanel.addEventListener('mouseleave', scheduleHideRulesPanel);
+
+            // 点击按钮时也可以开关
+            rulesButton.addEventListener('click', () => {
+                if (rulesPanel.classList.contains('show')) {
+                    rulesPanel.classList.remove('show');
+                } else {
+                    showRulesPanel();
+                }
+            });
+
+            /* === 双击画布：放置一个新的菱形拼图 === */
+            document.body.addEventListener('dblclick', (event) => {
+                if (clickTimeout) {
+                    clearTimeout(clickTimeout);
+                    clickTimeout = null;
+                }
+
+                const mouseX = event.clientX;
+                const mouseY = event.clientY;
+
+                if (!isInsideGameArea(mouseX, mouseY)) return;
+                if (event.target === finishButton ||
+                    event.target === rulesButton ||
+                    rulesPanel.contains(event.target)) return;
+
+                const diagonal = 150 * Math.sqrt(2);
+                const deltaX = mouseX - centerX;
+                const deltaY = mouseY - centerY;
+
+                // 轴向坐标（菱形网格坐标 gx, gy）
+                const gx = Math.round((deltaX + deltaY) / diagonal);
+                const gy = Math.round((deltaY - deltaX) / diagonal);
+
+                const snappedGridX = gx * diagonal;
+                const snappedGridY = gy * diagonal;
+
+                // 将网格坐标转换回屏幕坐标
+                const newRhombusX = centerX + (snappedGridX - snappedGridY) / 2 - 75;
+                const newRhombusY = centerY + (snappedGridX + snappedGridY) / 2 - 75;
+
+                const newRhombus = document.createElement('div');
+                newRhombus.className = 'rhombus';
+                newRhombus.style.left = `${newRhombusX}px`;
+                newRhombus.style.top = `${newRhombusY}px`;
+
+                const canvas = document.createElement('canvas');
+                canvas.width = 150;
+                canvas.height = 150;
+                const ctx = canvas.getContext('2d');
+
+                // 根据邻居获取边缘模式，使线条连续
+                const edgePatterns = getEdgePatterns(gx, gy);
+                const newEdges = drawRandomLinesPattern(ctx, edgePatterns, false);
+
+                newRhombus.style.backgroundImage = `url(${canvas.toDataURL()})`;
+
+                document.body.appendChild(newRhombus);
+                existingRhombuses.push({ x: newRhombusX, y: newRhombusY, gx, gy, edges: newEdges });
+
+                // 右键删除该菱形
+                newRhombus.addEventListener('contextmenu', function(e) {
+                    e.preventDefault();
+                    const idx = existingRhombuses.findIndex(
+                        r => r.gx === gx && r.gy === gy
+                    );
+                    if (idx !== -1) existingRhombuses.splice(idx, 1);
+                    newRhombus.remove();
+                });
+            });
+
+            /* === 单击画布（延迟 300ms 判断不是双击）：生成色块 === */
+            document.body.addEventListener('click', function(event) {
+                if (clickTimeout) {
+                    clearTimeout(clickTimeout);
+                }
+                clickTimeout = setTimeout(() => {
+                    const mouseX = event.clientX;
+                    const mouseY = event.clientY;
+
+                    if (!isInsideGameArea(mouseX, mouseY)) {
+                        clickTimeout = null;
+                        return;
+                    }
+                    if (event.target === finishButton ||
+                        event.target === rulesButton ||
+                        rulesPanel.contains(event.target)) {
+                        clickTimeout = null;
+                        return;
+                    }
+
+                    generateRandomColorBlock(event);
+                    clickTimeout = null;
+                }, 300);
+            });
+
+            /* === 鼠标悬停 + 移动：在游戏区域内画黑色直线（墙） === */
+            let lastPos = null;
+            let isExtending = false;
+            let hoverTimer = null;
+            let hoverBasePos = null;
+            let extendDirection = null;
+
+            const HOVER_DELAY = 300;
+            const MOVE_TOLERANCE = 6;
+
+            document.addEventListener('mousemove', (event) => {
+                const x = event.clientX;
+                const y = event.clientY;
+
+                const insideCanvas = isInsideGameArea(x, y);
+
+                if (!insideCanvas) {
+                    if (hoverTimer) {
+                        clearTimeout(hoverTimer);
+                        hoverTimer = null;
+                    }
+                    isExtending = false;
+                    extendDirection = null;
+                    lastPos = null;
+                    return;
+                }
+
+                if (!lastPos) {
+                    lastPos = { x, y };
+                }
+
+                const dx = x - lastPos.x;
+                const dy = y - lastPos.y;
+                const dist = Math.hypot(dx, dy);
+
+                // 还没进入“画线阶段”，先判断鼠标是否在原地悬停足够久
+                if (!isExtending) {
+                    if (!hoverTimer) {
+                        hoverBasePos = { x, y };
+                        hoverTimer = setTimeout(() => {
+                            isExtending = true;
+                            extendDirection = null;
+                            lastPos = { x: hoverBasePos.x, y: hoverBasePos.y };
+                            hoverTimer = null;
+                        }, HOVER_DELAY);
+                    } else {
+                        const hx = hoverBasePos.x;
+                        const hy = hoverBasePos.y;
+                        if (Math.hypot(x - hx, y - hy) > MOVE_TOLERANCE * 2) {
+                            clearTimeout(hoverTimer);
+                            hoverTimer = null;
+                            hoverBasePos = null;
+                        }
+                    }
+                    lastPos = { x, y };
+                    return;
+                }
+
+                // 已经在画线模式中，但移动太短就不画
+                if (dist < 4) return;
+
+                lineCtx.strokeStyle = '#000000';
+                lineCtx.lineWidth = 2;
+                lineCtx.beginPath();
+                lineCtx.moveTo(lastPos.x, lastPos.y);
+
+                // 自动锁定水平或竖直方向
+                if (!extendDirection) {
+                    extendDirection = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+                }
+
+                if (extendDirection === 'horizontal') {
+                    const newY = lastPos.y;
+                    lineCtx.lineTo(x, newY);
+                    lineCtx.stroke();
+                    lastPos = { x, y: newY };
+                } else {
+                    const newX = lastPos.x;
+                    lineCtx.lineTo(newX, y);
+                    lineCtx.stroke();
+                    lastPos = { x: newX, y };
+                }
+            });
+
+            // 鼠标离开窗口时，重置画线状态
+            window.addEventListener('mouseout', () => {
+                if (hoverTimer) {
+                    clearTimeout(hoverTimer);
+                    hoverTimer = null;
+                }
+                isExtending = false;
+                extendDirection = null;
+                lastPos = null;
+            });
+
+            /* === Finish：冻结菱形动画 + 隐藏提示文字 + 只截画布区域 === */
+            finishButton.addEventListener('click', () => {
+                freezeRhombusStyles();
+                hideBackgroundTexts();
+                updateGameRect();
+                if (!gameRect) return;
+
+                const { left, top, right, bottom } = gameRect;
+                const width = right - left;
+                const height = bottom - top;
+
+                html2canvas(document.body, {
+                    x: left,
+                    y: top,
+                    width: width,
+                    height: height,
+                    scrollX: 0,
+                    scrollY: 0
+                }).then(canvas => {
+                    showBackgroundTexts();
+
+                    const link = document.createElement('a');
+                    link.download = 'puzzle.png';
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+
+                    completionOverlay.classList.add('show');
+
+                    setTimeout(() => {
+                        location.reload();
+                    }, 4500);
+                });
+            });
+        });
+
+        /* === 鼠标拖尾逻辑 === */
+        document.addEventListener('DOMContentLoaded', () => {
+            const trailContainer = document.getElementById('trail-container');
+            const trailCount = 20;
+            const trails = [];
+
+            // 生成一串逐渐透明的菱形 trail
+            for (let i = 0; i < trailCount; i++) {
+                const trail = document.createElement('div');
+                trail.className = 'trail';
+                trail.style.opacity = (1 - i / trailCount);
+                trailContainer.appendChild(trail);
+                trails.push(trail);
+            }
+
+            const current = document.getElementById('current');
+            const lastTrail = document.getElementById('last-trail');
+
+            let lastPosition = { x: -100, y: -100 };
+
+            function update() {
+                for (let i = trailCount - 1; i > 0; i--) {
+                    const currentTrail = trails[i];
+                    const previousTrail = trails[i - 1];
+                    currentTrail.style.left = `${previousTrail.style.left}`;
+                    currentTrail.style.top = `${previousTrail.style.top}`;
+                    currentTrail.style.opacity = `${1 - i / trailCount}`;
+                }
+
+                const firstTrail = trails[0];
+                firstTrail.style.left = `${lastPosition.x - 10}px`;
+                firstTrail.style.top = `${lastPosition.y - 10}px`;
+                firstTrail.style.opacity = '1';
+
+                current.style.left = `${lastPosition.x - 10}px`;
+                current.style.top = `${lastPosition.y - 10}px`;
+
+                lastTrail.style.left = `${firstTrail.style.left}`;
+                lastTrail.style.top = `${firstTrail.style.top}`;
+
+                requestAnimationFrame(update);
+            }
+
+            requestAnimationFrame(update);
+
+            document.addEventListener('mousemove', (event) => {
+                lastPosition.x = event.clientX;
+                lastPosition.y = event.clientY;
+            });
+        });
+    </script>
+</body>
+</html>
+
+
+
+
+
+
+

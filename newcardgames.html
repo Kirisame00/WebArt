@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>cardgame</title>
+    <style>
+        /* ===== 全局背景 + 菱形装饰 ===== */
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: radial-gradient(circle at top left, #f4f4f4 0, #ffffff 40%, #f0f0f0 100%);
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* 大面积的正菱形描边背景（stroke 网格感） */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: -20vmin;
+            pointer-events: none;
+            background-image:
+                linear-gradient(45deg, rgba(0,0,0,0.04) 1px, transparent 1px),
+                linear-gradient(-45deg, rgba(0,0,0,0.04) 1px, transparent 1px);
+            background-size: 40px 40px;
+            opacity: 1;
+            z-index: -2;
+        }
+
+        /* 几个更明显的菱形边框装饰 */
+        .diamond-decor {
+            position: fixed;
+            border: 1.5px solid rgba(0,0,0,0.16);
+            transform: rotate(45deg);
+            pointer-events: none;
+            z-index: -1;
+        }
+        .diamond-decor.large {
+            width: 34vmin;
+            height: 34vmin;
+            top: 6vh;
+            left: 4vw;
+        }
+        .diamond-decor.medium {
+            width: 22vmin;
+            height: 22vmin;
+            bottom: 6vh;
+            right: 10vw;
+        }
+        .diamond-decor.small {
+            width: 14vmin;
+            height: 14vmin;
+            top: 14vh;
+            right: 21vw;
+        }
+        /* 额外增加几颗小菱形装饰 */
+        .diamond-decor.tiny-1 {
+            width: 10vmin;
+            height: 10vmin;
+            top: 70vh;
+            left: 8vw;
+        }
+        .diamond-decor.tiny-2 {
+            width: 8vmin;
+            height: 8vmin;
+            top: 10vh;
+            right: 6vw;
+        }
+        .diamond-decor.tiny-3 {
+            width: 12vmin;
+            height: 12vmin;
+            bottom: 12vh;
+            left: 18vw;
+        }
+
+        /* ===== 整体布局 ===== */
+        .container {
+            display: flex;
+            align-items: flex-start;
+            gap: 28px;
+            padding: 26px 34px;
+            border-radius: 24px;
+            background: rgba(255,255,255,0.96);
+            box-shadow:
+                0 16px 40px rgba(0,0,0,0.16),
+                0 0 0 1px rgba(0,0,0,0.04);
+            backdrop-filter: blur(10px);
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ===== 游戏桌面区域 ===== */
+        .game-table {
+            display: grid;
+            grid-template-columns: repeat(4, 120px);
+            gap: 20px;
+            padding: 32px 26px 26px;
+            background: linear-gradient(160deg, #27272f 0, #27272f 40%, #444 100%);
+            border-radius: 18px;
+            box-shadow:
+                0 10px 22px rgba(0, 0, 0, 0.45),
+                0 0 0 1px rgba(255,255,255,0.07);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .game-table::before {
+            content: "CARD SLOTS";
+            position: absolute;
+            top: 10px;
+            left: 28px;
+            font-size: 11px;
+            letter-spacing: 0.2em;
+            color: rgba(255,255,255,0.5);
+        }
+
+        .card-slot {
+            width: 120px;
+            height: 120px;
+            background-color: #ecf0f1;
+            border: 2px dashed #7f8c8d;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            border-radius: 12px;
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,0.4);
+            transition: transform 0.4s ease, opacity 0.4s ease;
+        }
+
+        .card-slot::after {
+            position: absolute;
+            font-size: 10px;
+            color: rgba(0,0,0,0.25);
+            bottom: 6px;
+            right: 8px;
+            letter-spacing: 0.18em;
+        }
+
+        /* 上面 8 个：A 槽 */
+        .game-table .card-slot:nth-child(-n+8)::after {
+            content: "A";
+        }
+        /* 下面 8 个：B/C 槽 */
+        .game-table .card-slot:nth-child(n+9)::after {
+            content: "B / C";
+        }
+
+        .rhombus-slot {
+            clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+            width: 120px;
+            height: 120px;
+            background-color: #f7f7f7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 0;
+            box-shadow:
+                inset 0 0 0 1px rgba(255,255,255,0.9),
+                0 3px 4px rgba(0,0,0,0.3);
+        }
+
+        .rectangle-slot {
+            width: 120px;
+            height: 180px;
+            background-color: #f7f7f7;
+            border: 2px dashed #7f8c8d;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 12px;
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,0.4);
+        }
+
+        /* 聚合效果：用于需要消失的槽（这里我们只会给 B/C 槽加这个类） */
+        .card-slot.collapse {
+            transform: scale(0.2);
+            opacity: 0;
+        }
+
+        /* ===== 合成区域 ===== */
+        .combine-area-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            width: 150px;
+            height: 540px;
+            background-color: transparent;
+            position: relative;
+        }
+
+        .combine-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 130px;
+            height: 360px;
+            background: linear-gradient(160deg, #f0b437 0, #f0c350 60%, #f8d780 100%);
+            color: #402A02;
+            font-size: 13px;
+            text-align: center;
+            border-radius: 16px;
+            box-shadow:
+                0 4px 12px rgba(0, 0, 0, 0.35),
+                0 0 0 1px rgba(255,255,255,0.6);
+            margin-bottom: auto;
+            padding: 8px 8px 10px;
+            box-sizing: border-box;
+            text-transform: uppercase;
+            letter-spacing: 0.24em;
+        }
+
+        .combine-area span {
+            font-size: 10px;
+            letter-spacing: 0.14em;
+            text-transform: none;
+            color: rgba(64,42,2,0.72);
+            margin-top: 3px;
+        }
+
+        .combine-slot {
+            width: 120px;
+            height: 100%;
+            background-color: #ffffff;
+            border: 2px solid #000000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+            margin-top: 6px;
+            border-radius: 10px;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.15);
+        }
+
+        /* ===== 按钮区 ===== */
+        .button-area {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 130px;
+            height: 56px;
+            background: linear-gradient(180deg, #2d3a4b 0, #1c2632 100%);
+            color: white;
+            font-size: 14px;
+            border-radius: 999px;
+            box-shadow:
+                0 4px 10px rgba(0, 0, 0, 0.7),
+                0 0 0 1px rgba(255,255,255,0.06);
+            cursor: pointer;
+            user-select: none;
+            margin-top: 18px;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.12s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.22em;
+        }
+
+        .button-area:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.85);
+            filter: brightness(1.08);
+        }
+
+        .button-area:active {
+            transform: translateY(1px);
+            box-shadow: 0 3px 6px rgba(0,0,0,0.7) inset;
+        }
+
+        .button-label {
+            font-size: 11px;
+            color: #666;
+            margin-top: 4px;
+            text-align: center;
+            max-width: 150px;
+            line-height: 1.4;
+        }
+
+        /* ===== 卡牌样式 ===== */
+        .rhombus-card {
+            width: 80px;
+            height: 80px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
+            cursor: grab;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-size: cover;
+            background-position: center;
+            clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+            margin: 2px;
+            transition: transform 0.15s ease, left 0.3s ease, top 0.3s ease, box-shadow 0.15s ease;
+            position: relative;
+            background-color: #fff;
+        }
+
+        .rhombus-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 14px rgba(0,0,0,0.45);
+        }
+
+        .combined-card {
+            width: 120px;
+            height: 120px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .dragging {
+            opacity: 1;
+        }
+
+        /* 初始叠放样式（进入合成槽后） */
+        .stacked-card {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            transform: translate(-50%, 0);
+        }
+        .stacked-card:nth-child(2) {
+            top: 24px;
+        }
+        .stacked-card:nth-child(3) {
+            top: 48px;
+        }
+        .stacked-card:nth-child(4) {
+            top: 72px;
+        }
+
+        /* ===== 顶部标题 ===== */
+        .text {
+            top: 24px;
+            left: 15%;
+            font-size: 26px;
+            color: #000000;
+            text-decoration: none;
+            position: fixed;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            z-index: 2;
+        }
+
+        .text p {
+            margin: 0;
+        }
+
+        /* 左下角英文提示 */
+        .backgroundText {
+            position: fixed;
+            color: rgba(0, 0, 0, 0.55);
+            font-size: 12px;
+            font-family: Arial, sans-serif;
+            width: auto;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        #text1 {
+            bottom: 66px;
+            left: 40px;
+        }
+
+        #text3 {
+            bottom: 46px;
+            left: 40px;
+        }
+
+        #text2 {
+            bottom: 26px;
+            left: 40px;
+        }
+
+        /* ===== 右侧规则说明面板（英文） ===== */
+        .info-panel {
+            width: 260px;
+            padding: 18px 20px 16px;
+            border-radius: 18px;
+            background: #fafafa;
+            box-shadow:
+                inset 0 0 0 1px rgba(0,0,0,0.05),
+                0 6px 14px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .info-title {
+            font-size: 13px;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: #999;
+        }
+
+        .info-step-title {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .info-step {
+            font-size: 12px;
+            color: #444;
+            line-height: 1.5;
+            position: relative;
+            padding-left: 18px;
+        }
+
+        .info-step::before {
+            content: "";
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border: 1px solid #666;
+            transform: rotate(45deg);
+            left: 2px;
+            top: 5px;
+        }
+
+        .info-highlight {
+            font-size: 11px;
+            color: #777;
+            border-top: 1px dashed rgba(0,0,0,0.1);
+            padding-top: 8px;
+            margin-top: 4px;
+        }
+
+        /* ===== 鼠标拖尾 ===== */
+        #trail-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        .trail, #current, #last-trail {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 1.2px solid black;
+            transform: rotate(45deg);
+            pointer-events: none;
+            border-radius: 0;
+            transform-origin: center;
+        }
+
+        #current {
+            border-color: black;
+        }
+
+        #last-trail {
+            border-color: black;
+        }
+
+        /* ===== FINISH：building 图片全屏显示 + 从下往上展开 ===== */
+        .building-result {
+            position: fixed;          /* 全屏覆盖 */
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+            z-index: 1500;
+            background: transparent;  /* 不加底色，透明 PNG 直接浮在画面上 */
+        }
+
+        .building-result.show {
+            opacity: 1;
+        }
+
+        .building-result img {
+            max-width: 70vw;
+            max-height: 80vh;
+            object-fit: contain;
+            clip-path: inset(100% 0 0 0);    /* 初始：从下完全被盖住 */
+        }
+
+        .building-result.show img {
+            animation: revealBuilding 2.2s ease-out forwards;
+        }
+
+        @keyframes revealBuilding {
+            from {
+                clip-path: inset(100% 0 0 0);  /* 只露最下面一点点 */
+            }
+            to {
+                clip-path: inset(0 0 0 0);     /* 完全展开 */
+            }
+        }
+
+        /* ===== FINISH 菱形掉落特效 ===== */
+        #finish-effects {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 2000;
+            overflow: hidden;
+        }
+
+        .fall-diamond {
+            position: absolute;
+            top: -10vh;
+            border: 2px solid;
+            transform: rotate(45deg);
+            animation-name: fall-diamond;
+            animation-timing-function: linear;
+            animation-iteration-count: 1;
+        }
+
+        @keyframes fall-diamond {
+            0% {
+                transform: translateY(-10vh) rotate(45deg);
+            }
+            100% {
+                transform: translateY(110vh) rotate(405deg);
+            }
+        }
+
+        /* ===== FINISH 提示 toast ===== */
+        .finish-toast {
+            position: fixed;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.82);
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 999px;
+            font-size: 12px;
+            letter-spacing: 0.04em;
+            z-index: 2100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+        }
+
+        .finish-toast.show {
+            opacity: 1;
+        }
+
+.back-button {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 30px;
+            height: 30px;
+            background-color: black;
+            transform: rotate(45deg); /* 菱形效果 */
+            cursor: pointer;
+            z-index: 9999;
+        }
+
+
+
+    </style>
+</head>
+<body>
+
+    <div class="back-button" onclick="window.open('Mainpage.html')"></div>
+    <!-- 背景菱形装饰 -->
+    <div class="diamond-decor large"></div>
+    <div class="diamond-decor medium"></div>
+    <div class="diamond-decor small"></div>
+    <div class="diamond-decor tiny-1"></div>
+    <div class="diamond-decor tiny-2"></div>
+    <div class="diamond-decor tiny-3"></div>
+
+    <div class="text">
+        <p>CARD GAME</p>
+    </div>
+
+    <div class="container">
+        <div class="game-table">
+            <!-- 菱形卡牌区（Card A） -->
+            <div class="card-slot rhombus-slot"></div>
+            <div class="card-slot rhombus-slot"></div>
+            <div class="card-slot rhombus-slot"></div>
+            <div class="card-slot rhombus-slot"></div>
+            <div class="card-slot rhombus-slot"></div>
+            <div class="card-slot rhombus-slot"></div>
+            <div class="card-slot rhombus-slot"></div>
+            <div class="card-slot rhombus-slot"></div>
+
+            <!-- 长方形卡牌区（Card B / C） -->
+            <div class="card-slot rectangle-slot"></div>
+            <div class="card-slot rectangle-slot"></div>
+            <div class="card-slot rectangle-slot"></div>
+            <div class="card-slot rectangle-slot"></div>
+            <div class="card-slot rectangle-slot"></div>
+            <div class="card-slot rectangle-slot"></div>
+            <div class="card-slot rectangle-slot"></div>
+            <div class="card-slot rectangle-slot"></div>
+        </div>
+
+        <div class="combine-area-wrapper">
+            <div class="combine-area">
+                CRAFTING
+                <span>drop cards here</span>
+                <div class="combine-slot"></div>
+            </div>
+            <div class="button-area" id="deal-button">DEAL</div>
+            <div class="button-label">Draw 4 random rhombus cards (Card A).</div>
+            <div class="button-area" id="transform-button">CHANGE</div>
+            <div class="button-label">Re-stack the combined card into a tall “facade”.</div>
+            <div class="button-area" id="finish-button">FINISH</div>
+            <div class="button-label">Merge all B / C cards into one building.</div>
+        </div>
+
+        <!-- 右侧英文规则说明 -->
+        <div class="info-panel">
+            <div class="info-title">HOW TO PLAY</div>
+
+            <div>
+                <div class="info-step-title">Step 1 · Deal</div>
+                <div class="info-step">
+                    Click <b>DEAL</b> to get 4 random diamond cards (Card A).  
+                    They appear in the upper row on the left. Press again to fill the second row.
+                </div>
+            </div>
+
+            <div>
+                <div class="info-step-title">Step 2 · Craft</div>
+                <div class="info-step">
+                    Drag your favourite cards into the yellow <b>CRAFTING</b> area.  
+                    You can put up to 4 cards. Once it is full, they automatically merge into one combined card.
+                </div>
+            </div>
+
+            <div>
+                <div class="info-step-title">Step 3 · Store</div>
+                <div class="info-step">
+                    Drag the combined card into a tall slot in the lower row.  
+                    These slots store your B / C cards (different stacked elevations).
+                </div>
+            </div>
+
+            <div>
+                <div class="info-step-title">Step 4 · Change</div>
+                <div class="info-step">
+                    With a combined card in the crafting area, click <b>CHANGE</b>.  
+                    The diamonds are rearranged into a vertical tower-like pattern, turning floor plans into a façade.
+                </div>
+            </div>
+
+            <div class="info-highlight">
+                Goal: explore different combinations and build your favourite tiny “building” façade out of cards.<br>
+                Tip: When all 8 B / C slots are filled, press <b>FINISH</b> to merge them into one tower.
+            </div>
+        </div>
+    </div>
+
+    <!-- 左下角动态小提示（英文） -->
+    <div id="text1" class="backgroundText">Deal the cards and start building.</div>
+    <div id="text3" class="backgroundText">Drag diamonds into the yellow crafting area.</div>
+    <div id="text2" class="backgroundText">Stack, change, and collect your façades.</div>
+
+    <div id="trail-container"></div>
+    <div id="current"></div>
+    <div id="last-trail"></div>
+
+    <!-- FINISH 特效 & 提示 -->
+    <div id="finish-effects"></div>
+    <div id="finish-toast" class="finish-toast">
+        You haven’t completed all B / C slots yet.
+    </div>
+
+    <script>
+        const dealButton = document.getElementById('deal-button');
+        const transformButton = document.getElementById('transform-button');
+        const finishButton = document.getElementById('finish-button');
+
+        const cardSlots = document.querySelectorAll('.rhombus-slot');
+        const rectangleSlots = document.querySelectorAll('.rectangle-slot');
+        const combineSlot = document.querySelector('.combine-slot');
+        const gameTable = document.querySelector('.game-table');
+        let combinedCards = [];
+
+        const images = [
+            'imagess/透明1.png',
+            'imagess/透明2.png',
+            'imagess/透明3.png',
+            'imagess/透明4.png'
+        ];
+        const usedImages = [];
+        let draggedCard = null;
+
+        // 完整建筑图片：在这里换成你 6 张大楼图的路径
+        const buildingImages = [
+            'imagess/1.png',
+            'imagess/2.png',
+            'imagess/3.png',
+            'imagess/4.png',
+            'imagess/5.png',
+            'imagess/6.png'
+        ];
+
+        const finishEffects = document.getElementById('finish-effects');
+        const finishToast = document.getElementById('finish-toast');
+
+        function resetBoard() {
+            cardSlots.forEach(slot => slot.innerHTML = '');
+            rectangleSlots.forEach(slot => {
+                slot.innerHTML = '';
+                slot.classList.remove('collapse');
+            });
+            document.querySelectorAll('.card-slot').forEach(slot => {
+                slot.classList.remove('collapse');
+            });
+            combineSlot.innerHTML = '';
+            combinedCards = [];
+            const oldBuilding = document.querySelector('.building-result');
+            if (oldBuilding) oldBuilding.remove();
+        }
+
+        // DEAL 逻辑：优先在空的 A 槽里发牌（最多 4 张），A 槽满则重置
+        dealButton.addEventListener('click', () => {
+            let emptySlots = Array.from(cardSlots).filter(slot => !slot.hasChildNodes());
+
+            if (emptySlots.length === 0) {
+                resetBoard();
+                emptySlots = Array.from(cardSlots);
+            }
+
+            usedImages.length = 0;
+            const slotsToFill = emptySlots.slice(0, 4);
+
+            slotsToFill.forEach((slot) => {
+                if (usedImages.length >= images.length) {
+                    usedImages.length = 0;
+                }
+                let randomIndex;
+                do {
+                    randomIndex = Math.floor(Math.random() * images.length);
+                } while (usedImages.includes(randomIndex) && usedImages.length < images.length);
+
+                const newCard = document.createElement('div');
+                newCard.className = 'rhombus-card';
+                newCard.style.backgroundImage = `url(${images[randomIndex]})`;
+                newCard.draggable = true;
+                newCard.addEventListener('dragstart', dragStart);
+                newCard.addEventListener('dragend', dragEnd);
+                slot.appendChild(newCard);
+                usedImages.push(randomIndex);
+            });
+        });
+
+        function dragStart(event) {
+            draggedCard = event.target;
+            event.target.classList.add('dragging');
+            setTimeout(() => {
+                event.target.style.display = 'none';
+            }, 0);
+        }
+
+        function dragEnd(event) {
+            draggedCard = null;
+            event.target.classList.remove('dragging');
+            event.target.style.display = 'flex';
+        }
+
+        combineSlot.addEventListener('dragover', function(event) {
+            event.preventDefault();
+        });
+
+        combineSlot.addEventListener('drop', function(event) {
+            event.preventDefault();
+            if (this.children.length < 4 && draggedCard) {
+                const newCard = draggedCard.cloneNode(true);
+                newCard.classList.add('stacked-card');
+                newCard.style.display = 'flex';
+                this.appendChild(newCard);
+                combinedCards.push(draggedCard);
+                draggedCard.parentElement.innerHTML = '';
+            }
+
+            if (this.children.length === 4) {
+                setTimeout(() => combineCards(this), 1000);
+            }
+        });
+
+        function combineCards(container) {
+            container.innerHTML = '';
+            const newCard = document.createElement('div');
+            newCard.className = 'combined-card';
+
+            combinedCards.forEach(card => {
+                const rhombusCard = card.cloneNode(true);
+                rhombusCard.classList.add('stacked-card');
+                newCard.appendChild(rhombusCard);
+            });
+
+            container.appendChild(newCard);
+            newCard.draggable = true;
+            newCard.addEventListener('dragstart', function () {
+                draggedCard = newCard;
+                setTimeout(() => {
+                    newCard.style.display = 'none';
+                }, 0);
+            });
+
+            newCard.addEventListener('dragend', function () {
+                newCard.style.display = 'flex';
+                draggedCard = null;
+            });
+
+            combinedCards = [];
+        }
+
+        rectangleSlots.forEach(slot => {
+            slot.addEventListener('dragover', function(event) {
+                event.preventDefault();
+            });
+
+            slot.addEventListener('drop', function(event) {
+                event.preventDefault();
+                if (!this.hasChildNodes() && draggedCard) {
+                    this.appendChild(draggedCard);
+                    draggedCard.style.display = 'flex';
+                }
+            });
+        });
+
+        transformButton.addEventListener('click', () => {
+            const combinedCard = combineSlot.firstChild;
+            if (!combinedCard) return;
+
+            const rhombusCards = combinedCard.querySelectorAll('.rhombus-card');
+            let offsetY = 0;
+
+            rhombusCards.forEach(card => {
+                card.style.position = 'absolute';
+                card.style.top = `${offsetY}px`;
+                card.style.left = '50%';
+                card.style.transform = 'translateX(-50%) rotate(45deg)';
+                offsetY += 24;
+            });
+        });
+
+        /* ===== FINISH 逻辑 ===== */
+
+        function allBCSlotsFilled() {
+            return Array.from(rectangleSlots).every(slot => slot.hasChildNodes());
+        }
+
+        function showToast() {
+            finishToast.classList.add('show');
+            setTimeout(() => {
+                finishToast.classList.remove('show');
+            }, 1500);
+        }
+
+        function launchDiamonds() {
+            const colors = ['#FCE603', '#3F4583', '#D41031'];
+            const count = 40;
+
+            for (let i = 0; i < count; i++) {
+                const d = document.createElement('div');
+                d.className = 'fall-diamond';
+
+                const size = 10 + Math.random() * 18;
+                d.style.width = `${size}px`;
+                d.style.height = `${size}px`;
+
+                const left = Math.random() * 100;
+                d.style.left = `${left}vw`;
+
+                const delay = Math.random() * 1.2;
+                const duration = 3 + Math.random() * 2;
+                d.style.animationDelay = `${delay}s`;
+                d.style.animationDuration = `${duration}s`;
+
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                d.style.borderColor = color;
+
+                finishEffects.appendChild(d);
+
+                setTimeout(() => {
+                    d.remove();
+                }, (duration + delay) * 1000);
+            }
+        }
+
+        function showBuildingResult() {
+            // 移除旧的 building-result
+            const old = document.querySelector('.building-result');
+            if (old) old.remove();
+
+            // 随机选一张大楼图片
+            const idx = Math.floor(Math.random() * buildingImages.length);
+            const src = buildingImages[idx];
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'building-result';
+
+            const img = document.createElement('img');
+            img.src = src;          // 使用你的透明 PNG
+            img.alt = 'Building facade';
+
+            wrapper.appendChild(img);
+
+            // 全屏挂在 body 上
+            document.body.appendChild(wrapper);
+
+            // 让浏览器先渲染，再加 show 触发 opacity + clip-path 动画
+            setTimeout(() => {
+                wrapper.classList.add('show');
+            }, 50);
+        }
+
+        finishButton.addEventListener('click', () => {
+            if (!allBCSlotsFilled()) {
+                showToast();
+                return;
+            }
+
+            // ✅ 只让 B/C 槽缩小消失，Card A 槽保持不动
+            rectangleSlots.forEach(slot => {
+                slot.classList.add('collapse');
+            });
+
+            // 显示大楼图片 & 播放菱形掉落特效
+            showBuildingResult();
+            launchDiamonds();
+        });
+
+        /* ===== 鼠标拖尾 ===== */
+        document.addEventListener('DOMContentLoaded', () => {
+            const trailContainer = document.getElementById('trail-container');
+            const trailCount = 20;
+            const trails = [];
+
+            for (let i = 0; i < trailCount; i++) {
+                const trail = document.createElement('div');
+                trail.className = 'trail';
+                trail.style.opacity = (1 - i / trailCount);
+                trailContainer.appendChild(trail);
+                trails.push(trail);
+            }
+
+            const current = document.getElementById('current');
+            const lastTrail = document.getElementById('last-trail');
+
+            let lastPosition = { x: -100, y: -100 };
+
+            function update() {
+                for (let i = trailCount - 1; i > 0; i--) {
+                    const currentTrail = trails[i];
+                    const previousTrail = trails[i - 1];
+                    currentTrail.style.left = `${previousTrail.style.left}`;
+                    currentTrail.style.top = `${previousTrail.style.top}`;
+                    currentTrail.style.opacity = `${1 - i / trailCount}`;
+                }
+
+                const firstTrail = trails[0];
+                firstTrail.style.left = `${lastPosition.x - 10}px`;
+                firstTrail.style.top = `${lastPosition.y - 10}px`;
+                firstTrail.style.opacity = '1';
+
+                current.style.left = `${lastPosition.x - 10}px`;
+                current.style.top = `${lastPosition.y - 10}px`;
+
+                lastTrail.style.left = `${firstTrail.style.left}`;
+                lastTrail.style.top = `${firstTrail.style.top}`;
+
+                requestAnimationFrame(update);
+            }
+
+            requestAnimationFrame(update);
+
+            document.addEventListener('mousemove', (event) => {
+                lastPosition.x = event.clientX;
+                lastPosition.y = event.clientY;
+            });
+        });
+    </script>
+</body>
+</html>
+
+
+
+
+
